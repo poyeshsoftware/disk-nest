@@ -1,0 +1,43 @@
+import os
+import runpy
+import FreeCAD as App
+from PySide import QtGui
+from PySide import QtCore
+from PySide import QtGui as Widgets
+try:
+    from PySide import QtWidgets as Widgets
+except ImportError:
+    pass
+
+def make_tray():
+    tool = runpy.run_path(os.path.join(os.path.dirname(__file__), "nest.py"))
+    dialog = Widgets.QDialog()
+    dialog.setWindowTitle("Disk Nest — millimetres")
+    form = Widgets.QFormLayout(dialog)
+    controls = []
+    for name,value,low in [("Columns",5,1),("Rows",3,1),("Diameter",28.0,.1),
+                           ("Pocket depth",4.0,.1),("Radial clearance",.3,0),
+                           ("Wall",2.0,.1),("Base",2.0,.1)]:
+        widget = Widgets.QSpinBox() if isinstance(value,int) else Widgets.QDoubleSpinBox()
+        widget.setRange(low, 256 if isinstance(value,int) else 10000)
+        widget.setValue(value)
+        controls.append(widget)
+        form.addRow(name,widget)
+    buttons = Widgets.QDialogButtonBox(Widgets.QDialogButtonBox.Ok | Widgets.QDialogButtonBox.Cancel)
+    buttons.accepted.connect(dialog.accept)
+    buttons.rejected.connect(dialog.reject)
+    form.addRow(buttons)
+    if not dialog.exec_():
+        return
+    shape = tool["tray"](*[c.value() for c in controls])
+    doc = App.ActiveDocument or App.newDocument()
+    doc.openTransaction("Create counter tray")
+    try:
+        doc.addObject("Part::Feature","DiskNest").Shape = shape
+        doc.recompute()
+        doc.commitTransaction()
+    except Exception:
+        doc.abortTransaction()
+        raise
+
+make_tray()
